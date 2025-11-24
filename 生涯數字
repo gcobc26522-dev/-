@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>生涯運數九宮格</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 載入 React, ReactDOM 和 Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 載入 Framer Motion (用於動畫) -->
+    <script src="https://unpkg.com/framer-motion@10.12.16/dist/framer-motion.js"></script>
+
+    <!-- 載入 Google Font (Cinzel) -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&display=swap" rel="stylesheet" />
+
+    <!-- 載入 Lucide Icons (使用 SVG) -->
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+
+    <!-- 自定義樣式 -->
+    <style>
+        body {
+          font-family: 'Cinzel', serif;
+          margin: 0;
+          padding: 0;
+        }
+        
+        /* 徑向漸變背景 */
+        .bg-radial-gradient {
+          background: radial-gradient(circle at 50% 50%, #170030 0%, #000000 100%);
+          min-height: 100vh;
+        }
+        
+        /* 確保 Lucide Icons 可用 */
+        .lucide {
+            /* 調整 Lucide 預設線條粗細 */
+            stroke-width: 2; 
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // 使用解構賦值以確保 React 函數可用
+        const { useState, useMemo } = React;
+        const { motion, AnimatePresence } = window.FramerMotion;
+
+        // 引入 Lucide Icons (必須在 window 上取得)
+        const Calendar = lucide.Calendar;
+        const User = lucide.User;
+        const Zap = lucide.Zap;
+        const Star = lucide.Star;
+
+
+        // --- 輔助函數與常量 ---
+
+        // 星座對應表 (繁體中文)
+        const ZODIAC_MAPPING = [
+          { sign: '摩羯座', num: 1, element: '土象', start: [1, 1], end: [1, 20] },
+          { sign: '水瓶座', num: 2, element: '風象', start: [1, 21], end: [2, 19] },
+          { sign: '雙魚座', num: 3, element: '水象', start: [2, 20], end: [3, 20] },
+          { sign: '牡羊座', num: 1, element: '火象', start: [3, 21], end: [4, 20] }, 
+          { sign: '金牛座', num: 2, element: '土象', start: [4, 21], end: [5, 21] },
+          { sign: '雙子座', num: 3, element: '風象', start: [5, 22], end: [6, 21] },
+          { sign: '巨蟹座', num: 4, element: '水象', start: [6, 22], end: [7, 22] },
+          { sign: '獅子座', num: 5, element: '火象', start: [7, 23], end: [8, 23] },
+          { sign: '處女座', num: 6, element: '土象', start: [8, 24], end: [9, 23] },
+          { sign: '天秤座', num: 7, element: '風象', start: [9, 24], end: [10, 23] },
+          { sign: '天蠍座', num: 8, element: '水象', start: [10, 24], end: [11, 22] },
+          { sign: '射手座', num: 9, element: '火象', start: [11, 23], end: [12, 21] },
+          { sign: '摩羯座', num: 1, element: '土象', start: [12, 22], end: [12, 31] }, // 跨年處理
+        ];
+
+        /**
+         * 根據月/日查找星座及對應數字
+         * @param {number} month - 月份
+         * @param {number} day - 日期
+         * @returns {object} 星座資訊
+         */
+        const findZodiac = (month, day) => {
+          if (month < 1 || month > 12 || day < 1 || day > 31) return { sign: '無效日期', num: null, element: '無' };
+
+          const date = month * 100 + day;
+          const zodiac = ZODIAC_MAPPING.find(z => {
+            const start = z.start[0] * 100 + z.start[1];
+            const end = z.end[0] * 100 + z.end[1];
+
+            if (z.start[0] > z.end[0]) { // 處理跨年（例如摩羯座 12/22 -> 1/20）
+              return date >= start || date <= end;
+            }
+            return start <= date && date <= end;
+          });
+          return zodiac || { sign: '未知', num: null, element: '無' };
+        };
+
+        /**
+         * 執行命數計算：總和與生命路徑
+         * @param {string} dateString - YYYYMMDD 格式的日期字串
+         * @returns {object|null} 計算結果
+         */
+        const calculateNumerology = (dateString) => {
+          if (dateString.length !== 8) return null;
+
+          const dateDigits = dateString.split('').map(Number);
+          const month = parseInt(dateString.substring(4, 6), 10);
+          const day = parseInt(dateString.substring(6, 8), 10);
+
+          // 1. Summation (總和)
+          const totalSum = dateDigits.reduce((acc, digit) => acc + digit, 0);
+          const sumDigits = String(totalSum).split('').map(Number);
+
+          // 2. Reduction (Life Path - 主命數)
+          let lifePath = totalSum;
+          // 持續簡化到個位數 (傳統九宮格命數)
+          while (lifePath > 9) {
+            lifePath = String(lifePath).split('').map(Number).reduce((a, b) => a + b, 0);
+          }
+          const finalLifePath = lifePath; 
+
+          // 3. Zodiac (星象數字)
+          const zodiac = findZodiac(month, day);
+
+          return {
+            dateDigits,
+            totalSum,
+            sumDigits: String(totalSum).split('').map(Number), // 儲存總和的每個數字，用於三角形標記
+            lifePath: finalLifePath,
+            zodiac,
+          };
+        };
+
+        // --- 元件：九宮格單元格 ---
+        // 符號的統一尺寸 (Base: 96px, 適用於紅圈/三角/方塊)
+        const SYMBOL_SIZE_BASE_PIXEL = 96; 
+        const SYMBOL_SIZE_CLASS = 'w-24 h-24'; // Tailwind w-24 = 96px
+        // 黃星尺寸 (新的 120px)
+        const STAR_SIZE_PIXEL = 120;
+        // 紅圈、三角、方塊的線條粗細
+        const STROKE_WIDTH_THICK = 4;
+        // 黃星的線條粗細 (新的 1px)
+        const STROKE_WIDTH_THIN = 1;
+
+
+        const GridCell = ({ number, analysis, isResultVisible, delay }) => {
+          const { dateDigits, sumDigits, lifePath, zodiac } = analysis || {};
+          const count = dateDigits ? dateDigits.filter(d => d === number).length : 0;
+
+          const hasTriangle = sumDigits && sumDigits.includes(number);
+          const hasSquare = lifePath === number;
+          const hasStar = zodiac && zodiac.num === number;
+
+          const variants = {
+            hidden: { scale: 0, opacity: 0 },
+            visible: { scale: 1, opacity: 1, transition: { type: 'spring', stiffness: 300, damping: 20, delay: delay } }
+          };
+
+          return (
+            <motion.div
+              className={`relative flex items-center justify-center p-2 border-2 rounded-lg 
+                          ${isResultVisible ? 'border-amber-500/50 bg-gray-900/40 shadow-inner shadow-amber-500/20' : 'border-gray-700/50 bg-gray-900/30'} 
+                          aspect-square font-serif text-5xl transition-all duration-300 overflow-hidden`}
+              style={{ minWidth: '80px', minHeight: '80px' }}
+              variants={variants}
+              initial="hidden"
+              animate={isResultVisible ? "visible" : "hidden"}
+            >
+              {/* 1. Red Circles (Concentric Rings) - 使用基本尺寸 96px, 4px 線寬 */}
+              {Array.from({ length: count }).map((_, i) => (
+                <motion.div
+                  key={`circle-${number}-${i}`}
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 0.8 }}
+                  transition={{ duration: 0.5, delay: delay + 0.3 + 0.1 * i, ease: "easeOut" }}
+                  // 移除發光效果
+                  className={`absolute border-[${STROKE_WIDTH_THICK}px] border-red-500/80 rounded-full`}
+                  // 使用 style 確保以 96px 為基數並擴展
+                  style={{ width: `${SYMBOL_SIZE_BASE_PIXEL + i * 16}px`, height: `${SYMBOL_SIZE_BASE_PIXEL + i * 16}px` }} 
+                />
+              ))}
+
+              {/* 2. Green Triangle (Total Sum Digits) - 使用基本尺寸 96px, 4px 線寬 */}
+              {hasTriangle && (
+                <motion.div
+                  className="absolute text-green-400/80 z-20"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.8, delay: delay + 0.6 }}
+                >
+                  {/* 使用 w-24 h-24 class (96px) */}
+                  <svg width="100" height="100" viewBox="0 0 100 100" className={SYMBOL_SIZE_CLASS + ' stroke-current'}>
+                    <motion.path
+                      d="M 50 10 L 90 90 L 10 90 Z"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 1.5, ease: "easeInOut", delay: delay + 0.7 }}
+                      strokeWidth={STROKE_WIDTH_THICK} // 4px 線寬
+                      stroke="currentColor"
+                      fill="none" // 移除填充
+                    />
+                  </svg>
+                </motion.div>
+              )}
+
+              {/* 3. Gold Square (Life Path Number) - 使用基本尺寸 96px, 4px 線寬 */}
+              {hasSquare && (
+                <motion.div
+                  className="absolute z-30"
+                  initial={{ scale: 0, opacity: 0, rotate: 0 }}
+                  animate={{ scale: 1, opacity: 1, rotate: 0 }} 
+                  transition={{ type: 'spring', stiffness: 200, damping: 10, delay: delay + 0.9 }}
+                >
+                  {/* 移除陰影/發光效果，只保留 border-4 */}
+                  <div className={`${SYMBOL_SIZE_CLASS} border-[${STROKE_WIDTH_THICK}px] border-amber-400`} />
+                </motion.div>
+              )}
+
+              {/* 4. Yellow Star (Zodiac Number) - 使用 120px 尺寸, 1px 線寬 */}
+              {hasStar && (
+                <motion.div
+                  className="absolute text-yellow-300 z-40" // text-yellow-300 控制外框顏色
+                  initial={{ scale: 0, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  transition={{ type: 'spring', stiffness: 150, damping: 10, delay: delay + 1.1 }}
+                >
+                  {/* 設置 120px 尺寸和 1px 線寬 */}
+                  <Star 
+                    style={{ width: `${STAR_SIZE_PIXEL}px`, height: `${STAR_SIZE_PIXEL}px` }} 
+                    strokeWidth={STROKE_WIDTH_THIN} 
+                  />
+                </motion.div>
+              )}
+
+              {/* 5. The Number (z-50 確保數字在最上層) */}
+              <motion.span
+                className={`relative z-50 text-amber-100 font-bold drop-shadow-lg ${hasSquare ? 'text-amber-400' : ''}`}
+              >
+                {number}
+              </motion.span>
+            </motion.div>
+          );
+        };
+
+        // 簡化圖例項目元件
+        const LegendItem = ({ icon, label, description }) => (
+          <div className="flex items-start">
+            {/* 圖例圖標尺寸 w-8 h-8 */}
+            {icon && React.isValidElement(icon) ? React.cloneElement(icon, { className: `${icon.props.className || ''} w-8 h-8 mr-4 mt-1` }) : null}
+            <div className="flex flex-col">
+              <p className="font-semibold text-white">{label}</p>
+              <p className="text-sm text-gray-300">{description}</p>
+            </div>
+          </div>
+        );
+
+
+        // --- 主元件：應用程式 ---
+
+        const App = () => {
+          const [name, setName] = useState('');
+          const [date, setDate] = useState('');
+          const [analysisResult, setAnalysisResult] = useState(null);
+          const [error, setError] = useState('');
+          const [isLoading, setIsLoading] = useState(false);
+
+          // 處理日期輸入，僅接受數字且限制長度
+          const handleDateChange = (e) => {
+            const value = e.target.value.replace(/\D/g, ''); 
+            setDate(value);
+            if (analysisResult) setAnalysisResult(null);
+            if (error) setError('');
+          };
+
+          // 執行計算
+          const handleCalculate = () => {
+            setError('');
+            
+            if (date.length !== 8 || isNaN(date)) {
+              setError('生日格式錯誤，請輸入 YYYYMMDD 共 8 位數字。');
+              return;
+            }
+
+            setIsLoading(true);
+            
+            // 使用 setTimeout 模擬異步計算過程和動畫延遲
+            setTimeout(() => {
+              try {
+                const result = calculateNumerology(date);
+                
+                // 額外檢查月份和日期的有效性
+                const month = parseInt(date.substring(4, 6), 10);
+                const day = parseInt(date.substring(6, 8), 10);
+                
+                if (month < 1 || month > 12 || day < 1 || day > 31) {
+                     setError('日期中的月份或日期部分無效。');
+                     setAnalysisResult(null);
+                } else {
+                     setAnalysisResult(result);
+                }
+              } catch (e) {
+                setError('計算過程發生錯誤，請檢查日期格式。');
+              }
+              setIsLoading(false);
+            }, 1500); // 1.5 秒的動畫等待
+          };
+
+          const gridNumbers = Array.from({ length: 9 }, (_, i) => i + 1);
+
+          // 標題文字常量
+          const baseTitle = '運數九宮圖';
+          const displayTitle = name.trim() ? `${name.trim()} ${baseTitle}` : baseTitle;
+
+          return (
+            <div className="bg-radial-gradient min-h-screen p-4 sm:p-8 overflow-hidden font-serif">
+              
+              <motion.header 
+                initial={{ y: -50, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ type: 'spring', stiffness: 100 }}
+                className="relative z-10 text-center mb-10"
+              >
+                <h1 className="text-6xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 to-purple-400 tracking-wider">
+                  生涯運數九宮格
+                </h1>
+              </motion.header>
+
+              <div className="relative z-10 max-w-5xl mx-auto space-y-10">
+                
+                {/* 1. 輸入與按鈕區塊 */}
+                <div className="bg-gray-900/60 p-6 rounded-2xl shadow-2xl border border-purple-700/50 backdrop-blur-md">
+                  <div className="flex flex-col md:flex-row gap-4 mb-6">
+                    <div className="flex-1">
+                      <label className="text-amber-200 flex items-center mb-1 text-sm font-medium"><User className="w-4 h-4 mr-2" /> 請輸入姓名 (選填)</label>
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        className="w-full p-3 rounded-lg bg-gray-800 border border-purple-600/50 text-white placeholder-gray-500 focus:ring-2 focus:ring-amber-400 transition"
+                        placeholder="您的尊名"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <label className="text-amber-200 flex items-center mb-1 text-sm font-medium"><Calendar className="w-4 h-4 mr-2" /> 出生年月日 (YYYYMMDD)</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength="8"
+                        value={date}
+                        onChange={handleDateChange}
+                        className="w-full p-3 rounded-lg bg-gray-800 border border-purple-600/50 text-white placeholder-gray-500 focus:ring-2 focus:ring-amber-400 transition"
+                        placeholder="例如：19930928"
+                      />
+                    </div>
+                  </div>
+                  
+                  <motion.button
+                    whileHover={{ scale: 1.02, boxShadow: '0 0 30px rgba(251, 191, 36, 0.5)' }}
+                    whileTap={{ scale: 0.98 }}
+                    onClick={handleCalculate}
+                    disabled={isLoading || date.length !== 8}
+                    className={`w-full py-3 mt-2 text-xl font-bold rounded-xl text-black transition-all shadow-lg flex items-center justify-center 
+                      ${(isLoading || date.length !== 8) ? 'bg-gray-400 cursor-not-allowed' : 'bg-amber-400 hover:bg-amber-300 shadow-amber-500/50'}
+                    `}
+                  >
+                    {isLoading ? (
+                      <>
+                        <Zap className="w-5 h-5 mr-3 animate-spin" /> 運算中...
+                      </>
+                    ) : (
+                      <>
+                        <Zap className="w-5 h-5 mr-3" /> 啟動命數解析
+                      </>
+                    )}
+                  </motion.button>
+
+                  {error && (
+                    <motion.p 
+                      initial={{ y: -10, opacity: 0 }}
+                      animate={{ y: 0, opacity: 1 }}
+                      className="mt-4 text-red-400 text-base text-center font-medium"
+                    >
+                      ⚠️ {error}
+                    </motion.p>
+                  )}
+                </div>
+
+                {/* 2. 結果顯示區塊 (網格, 圖例, 細節) */}
+                <AnimatePresence mode="wait">
+                  {analysisResult && !isLoading && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 30 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 30 }}
+                      transition={{ duration: 0.8 }}
+                      className="space-y-10"
+                    >
+                      
+                      {/* 網格與圖例區塊 (Flex Layout) */}
+                      <div className="flex flex-col lg:flex-row gap-8">
+                        
+                        {/* 2.1 九宮格 (3x3 Grid) - 佔據大部分寬度 */}
+                        <motion.div 
+                          initial={{ scale: 0.8, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ delay: 0.2, type: 'spring' }}
+                          className="lg:w-2/3 p-4 bg-gray-900/60 rounded-2xl border border-purple-700/50 backdrop-blur-md"
+                        >
+                          <h3 className="text-3xl text-amber-300 font-bold mb-6 text-center">
+                            {/* 顯示 "姓名 運數九宮圖" 或 "運數九宮圖" */}
+                            {displayTitle}
+                          </h3>
+                          {/* 將網格最大寬度稍微調小以適應更大的符號，並保持比例 */}
+                          <div className="grid grid-cols-3 gap-3 mx-auto max-w-sm md:max-w-lg" style={{ aspectRatio: '1/1' }}>
+                            {gridNumbers.map((num, index) => (
+                              <GridCell 
+                                key={num} 
+                                number={num} 
+                                analysis={analysisResult} 
+                                isResultVisible={true} 
+                                delay={index * 0.1} // 依序彈出動畫
+                              />
+                            ))}
+                          </div>
+                        </motion.div>
+
+                        {/* 2.2 圖例 (Legend) - 垂直堆疊在右側 */}
+                        <motion.div 
+                          initial={{ x: 50, opacity: 0 }}
+                          animate={{ x: 0, opacity: 1 }}
+                          transition={{ delay: 0.6 }}
+                          className="lg:w-1/3 p-6 bg-gray-900/60 rounded-2xl border border-purple-700/50 backdrop-blur-md"
+                        >
+                          <h3 className="text-2xl text-amber-300 font-bold mb-5">
+                            圖例說明
+                          </h3>
+                          <div className="space-y-4 text-amber-100 text-lg">
+                            {/* 紅圈圖例 (4px 線寬) */}
+                            <LegendItem icon={<div className={`w-8 h-8 border-[${STROKE_WIDTH_THICK}px] border-red-500 rounded-full`}></div>} label="紅圈" description="生日數字出現次數" />
+                            {/* 綠三角圖例 - 純空心 (4px 線寬) */}
+                            <LegendItem 
+                              icon={
+                                <svg viewBox="0 0 100 100" className="text-green-400 w-8 h-8">
+                                  <path d="M 50 10 L 90 90 L 10 90 Z" stroke="currentColor" strokeWidth={STROKE_WIDTH_THICK} fill="none" />
+                                </svg>
+                              } 
+                              label="綠三角" 
+                              description="總和數字 (如 41 的 4 與 1)" 
+                            />
+                            {/* 金方塊圖例 - 純空心 (4px 線寬) */}
+                            <LegendItem icon={<div className={`w-8 h-8 border-[${STROKE_WIDTH_THICK}px] border-amber-400`}></div>} label="金方塊" description="主命數 (Life Path)" />
+                            {/* 黃星圖例 - 純空心 (1px 線寬) */}
+                            <LegendItem icon={<Star className="text-yellow-300" strokeWidth={STROKE_WIDTH_THIN} />} label="黃星" description="星象數字 (Zodiac Num)" />
+                          </div>
+                        </motion.div>
+                      </div>
+
+                      {/* 2.3 計算過程與星象資訊 */}
+                      <div className="bg-gray-900/60 p-6 rounded-2xl border border-purple-700/50 backdrop-blur-md text-center">
+                        <h2 className="text-3xl text-amber-300 font-bold mb-4">
+                          分析詳細資訊
+                        </h2>
+                        
+                        <motion.div 
+                          initial={{ scale: 0.9, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ delay: 1.0 }}
+                          className="space-y-3 text-xl text-amber-100"
+                        >
+                          <p className="tracking-wider">
+                            <span className="text-purple-300 font-semibold">計算過程:</span> {date}
+                            <span className="text-gray-400 mx-2">➞</span>
+                            <span className="text-white">{analysisResult.totalSum}</span>
+                            <span className="text-gray-400 mx-2">➞</span>
+                            <span className="text-amber-400 font-extrabold">{analysisResult.lifePath}</span>
+                          </p>
+                          <p className="text-2xl font-bold tracking-widest text-amber-400">
+                            <span className="text-purple-300 text-xl font-semibold">主命數:</span> {analysisResult.lifePath} 號人
+                          </p>
+                          <p className="text-xl">
+                            <span className="text-purple-300 font-semibold">星象圖騰:</span> 
+                            <span className="text-white ml-2">{analysisResult.zodiac.sign}</span> 
+                            <span className="text-gray-400">({analysisResult.zodiac.num})</span> - 
+                            <span className="text-white ml-1">{analysisResult.zodiac.element}</span>
+                          </p>
+                        </motion.div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+          );
+        };
+
+        // 渲染應用程式
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
